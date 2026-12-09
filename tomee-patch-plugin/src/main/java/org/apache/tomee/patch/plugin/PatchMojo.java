@@ -209,8 +209,8 @@ public class PatchMojo extends AbstractMojo {
      * Timestamp for reproducible output archive entries, either formatted as ISO 8601
      * {@code yyyy-MM-dd'T'HH:mm:ssXXX} or as an int representing seconds since the epoch, like
      * <a href="https://maven.apache.org/guides/mini/guide-reproducible-builds.html">the Maven archivers</a>.
-     * If set, all entries of the patched archives and the patched source jars get this time
-     * and are sorted by name, so the output is reproducible.
+     * If set, all entries of the patched archives, the patched source jars and the created
+     * *.tar.gz files get this time and are sorted by name, so the output is reproducible.
      */
     @Parameter(defaultValue = "${project.build.outputTimestamp}")
     private String outputTimestamp;
@@ -338,7 +338,7 @@ public class PatchMojo extends AbstractMojo {
                 if (createTarGz && file.getName().endsWith(".zip")) {
                     final File tarGz;
                     try {
-                        tarGz = ZipToTar.toTarGz(file, fileModes, new MavenLog(getLog()));
+                        tarGz = ZipToTar.toTarGz(file, fileModes, timestamp, new MavenLog(getLog()));
                     } catch (Exception e) {
                         getLog().error("Failed to create tar.gz from " + file.getAbsolutePath(), e);
                         continue;

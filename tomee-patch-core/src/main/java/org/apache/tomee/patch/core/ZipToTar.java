@@ -19,52 +19,72 @@ package org.apache.tomee.patch.core;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.zip.UnixStat;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.tomitribe.util.IO;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.zip.GZIPOutputStream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 public class ZipToTar {
 
     public static File toTarGz(final File zip, final List<FileMode> fileModes, final Log log) throws Exception {
+        return toTarGz(zip, fileModes, null, log);
+    }
+
+    /**
+     * @param outputTimestamp if not {@code null}, the tar entries are sorted by name and get this
+     *                        modification time, no user or group name and uid/gid 0, so the
+     *                        output is reproducible
+     */
+    public static File toTarGz(final File zip, final List<FileMode> fileModes, final Instant outputTimestamp,
+                               final Log log) throws Exception {
         final List<FileMode.ModeOverride> modeOverrides = FileMode.compileModeOverrides(fileModes);
 
         final String tarGzName = zip.getName().replaceAll("\\.(zip|jar)$", ".tar.gz");
         final File tarGz = new File(zip.getParentFile(), tarGzName);
 
-        try (final InputStream in = IO.read(zip); final TarArchiveOutputStream tarOut = tar(tarGz)) {
+        try (final ZipFile zipFile = ZipFile.builder().setFile(zip).get(); final TarArchiveOutputStream tarOut = tar(tarGz)) {
 
             tarOut.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
 
-            final ZipInputStream zipIn = new ZipInputStream(in);
+            final List<ZipArchiveEntry> entries = new ArrayList<>(Collections.list(zipFile.getEntriesInPhysicalOrder()));
+            if (outputTimestamp != null) {
+                entries.sort(Comparator.comparing(ZipArchiveEntry::getName,
+                        new ReproducibleZip(outputTimestamp).getEntryOrder()));
+            }
 
-            ZipEntry zipEntry;
-            while ((zipEntry = zipIn.getNextEntry()) != null) {
+            for (final ZipArchiveEntry zipEntry : entries) {
                 final String name = zipEntry.getName();
 
-                // The ZipEntry often shows -1 as the size and the
-                // TarArchiveOutputStream API requires us to know the
-                // exact size before we start writing.  So we have to
-                // buffer everything in memory first to learn the size
-                final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-                IO.copy(zipIn, buffer);
-                final byte[] bytes = buffer.toByteArray();
+                final byte[] bytes;
+                try (final InputStream in = zipFile.getInputStream(zipEntry)) {
+                    bytes = IO.readBytes(in);
+                }
 
                 final TarArchiveEntry tarEntry = new TarArchiveEntry(name);
 
                 // Set the size and date
                 tarEntry.setSize(bytes.length);
-                tarEntry.setModTime(zipEntry.getLastModifiedTime().toMillis());
+                if (outputTimestamp != null) {
+                    tarEntry.setModTime(outputTimestamp.toEpochMilli());
+                    tarEntry.setUserName("");
+                    tarEntry.setGroupName("");
+                    tarEntry.setIds(0, 0);
+                } else {
+                    tarEntry.setModTime(zipEntry.getLastModifiedTime().toMillis());
+                }
 
                 // compute base mode (fallback 0644 if missing)
                 int mode = UnixStat.FILE_FLAG | 0644;
-                final Integer override = FileMode.overrideModeFor(name, zip.isDirectory(), modeOverrides);
+                final Integer override = FileMode.overrideModeFor(name, zipEntry.isDirectory(), modeOverrides);
                 if (override != null) {
                     log.info(String.format("Overriding file mode %o -> %o for %s", mode & 0777, override & 0777, name));
                     tarEntry.setMode(override);

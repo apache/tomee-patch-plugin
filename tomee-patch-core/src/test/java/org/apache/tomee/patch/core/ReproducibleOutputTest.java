@@ -16,6 +16,8 @@
  */
 package org.apache.tomee.patch.core;
 
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.zip.X5455_ExtendedTimestamp;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
@@ -27,6 +29,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.tomitribe.util.IO;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -45,6 +48,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
+import java.util.zip.GZIPInputStream;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -60,15 +64,18 @@ public class ReproducibleOutputTest {
     public final TemporaryFolder tmp = new TemporaryFolder();
 
     private TimeZone timeZone;
+    private String userName;
 
     @Before
     public void remember() {
         timeZone = TimeZone.getDefault();
+        userName = System.getProperty("user.name");
     }
 
     @After
     public void restore() {
         TimeZone.setDefault(timeZone);
+        System.setProperty("user.name", userName);
     }
 
     @Test
@@ -129,6 +136,45 @@ public class ReproducibleOutputTest {
             }
             assertEquals(new ArrayList<>(entries(true).keySet()), names);
         }
+    }
+
+    @Test
+    public void tarGzIsReproducible() throws Exception {
+        // the same content (the nested jar bytes depend on the time zone they are written in)
+        final File firstZip = zip(false, 1_000_000_000_000L);
+        final File secondZip = zip(true, 1_500_000_000_000L);
+
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        System.setProperty("user.name", "alice");
+        final byte[] first = toTarGz(firstZip);
+
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
+        System.setProperty("user.name", "bob");
+        final byte[] second = toTarGz(secondZip);
+
+        assertArrayEquals(first, second);
+
+        final List<String> names = new ArrayList<>();
+        try (final TarArchiveInputStream tarIn = new TarArchiveInputStream(new GZIPInputStream(new ByteArrayInputStream(first)))) {
+            TarArchiveEntry entry;
+            while ((entry = tarIn.getNextEntry()) != null) {
+                names.add(entry.getName());
+                assertEquals(entry.getName(), Date.from(TIMESTAMP), entry.getModTime());
+                assertEquals("", entry.getUserName());
+                assertEquals("", entry.getGroupName());
+                assertEquals(0, entry.getLongUserId());
+                assertEquals(0, entry.getLongGroupId());
+            }
+        }
+        final List<String> sorted = new ArrayList<>(names);
+        Collections.sort(sorted);
+        assertEquals(sorted, names);
+        assertTrue(names.contains(longName()));
+    }
+
+    private byte[] toTarGz(final File zip) throws Exception {
+        final File tarGz = ZipToTar.toTarGz(zip, new ArrayList<>(), TIMESTAMP, new NullLog());
+        return Files.readAllBytes(tarGz.toPath());
     }
 
     private byte[] transform(final File zip, final List<Clazz> patches, final File patchResources) throws IOException {
