@@ -34,8 +34,10 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +57,7 @@ public class Transformation {
     private final Additions additions;
     private final Boolean skipTransform;
     private final File patchResources;
+    private final ReproducibleZip reproducibleZip;
 
     public Transformation() {
         this.log = new NullLog();
@@ -64,11 +67,22 @@ public class Transformation {
         this.skipTransform = false;
         this.patchResources = new File("does not exist");
         this.modeOverrides = new ArrayList<>();
+        this.reproducibleZip = null;
     }
 
 
     public Transformation(final List<Clazz> classes, final File patchResources, final Replacements replacements, final Skips skips,
                           final List<FileMode> fileModes, final Additions additions, final Log log, final Boolean skipTransform) {
+        this(classes, patchResources, replacements, skips, fileModes, additions, log, skipTransform, null);
+    }
+
+    /**
+     * @param outputTimestamp if not {@code null}, all entries of the written archives get this time
+     *                        and are sorted by name, so the output is reproducible
+     */
+    public Transformation(final List<Clazz> classes, final File patchResources, final Replacements replacements, final Skips skips,
+                          final List<FileMode> fileModes, final Additions additions, final Log log, final Boolean skipTransform,
+                          final Instant outputTimestamp) {
         this.classes.addAll(classes);
         this.log = log;
         this.replacements = replacements == null ? new Replacements() : replacements;
@@ -77,6 +91,7 @@ public class Transformation {
         this.patchResources = patchResources;
         this.skipTransform = skipTransform;
         this.modeOverrides = FileMode.compileModeOverrides(fileModes);
+        this.reproducibleZip = outputTimestamp == null ? null : new ReproducibleZip(outputTimestamp);
     }
 
     public static File transform(final File jar) throws IOException {
@@ -113,6 +128,26 @@ public class Transformation {
             }
         }
 
+        if (reproducibleZip == null) {
+            writeJar(name, inputStream, outputStream);
+            return;
+        }
+
+        // Write the archive first, then copy its entries sorted and with the configured time
+        final File unsorted = File.createTempFile("tomee-patch-", ".zip");
+        try {
+            try (final OutputStream out = IO.write(unsorted)) {
+                writeJar(name, inputStream, out);
+            }
+            reproducibleZip.rewrite(unsorted, outputStream);
+        } finally {
+            if (!unsorted.delete()) {
+                unsorted.deleteOnExit();
+            }
+        }
+    }
+
+    private void writeJar(final String name, final InputStream inputStream, final OutputStream outputStream) throws IOException {
         final Jar oldJar = Jar.enter(name);
         final Jar jar = Jar.current();
         try (ZipArchiveInputStream zin = new ZipArchiveInputStream(inputStream);
@@ -216,7 +251,9 @@ public class Transformation {
             // If we skipped any classes, add them now
             if (jar.hasPatches()) {
                 log.info("Patching " + jar.getName());
-                for (final Clazz clazz : jar.getSkipped()) {
+                final List<Clazz> patches = new ArrayList<>(jar.getSkipped());
+                patches.sort(Comparator.comparing(Clazz::getName));
+                for (final Clazz clazz : patches) {
                     log.debug("Applying patch " + clazz.getName());
 
                     final ZipArchiveEntry newEntry = new ZipArchiveEntry(clazz.getName());
@@ -242,6 +279,7 @@ public class Transformation {
                 final List<Resource> resources = dir.files()
                         .map(file -> Resource.relative(patchResources, file))
                         .filter(resource -> resource.matches(pattern))
+                        .sorted(Comparator.comparing(Resource::getPath))
                         .collect(Collectors.toList());
 
                 for (final Resource resource : resources) {
@@ -304,7 +342,7 @@ public class Transformation {
 
         public static Resource relative(final File parent, final File file) {
             final int i = parent.getAbsolutePath().length() + 1;
-            final String path = file.getAbsolutePath().substring(i);
+            final String path = file.getAbsolutePath().substring(i).replace(File.separatorChar, '/');
             return new Resource(file, path);
         }
     }

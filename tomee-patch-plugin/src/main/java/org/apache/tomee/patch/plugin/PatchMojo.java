@@ -16,6 +16,8 @@
  */
 package org.apache.tomee.patch.plugin;
 
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.handler.ArtifactHandler;
 import org.apache.maven.artifact.handler.manager.ArtifactHandlerManager;
@@ -52,7 +54,9 @@ import org.apache.tomee.patch.core.Additions;
 import org.apache.tomee.patch.core.Clazz;
 import org.apache.tomee.patch.core.FileMode;
 import org.apache.tomee.patch.core.Is;
+import org.apache.tomee.patch.core.OutputTimestamp;
 import org.apache.tomee.patch.core.Replacements;
+import org.apache.tomee.patch.core.ReproducibleZip;
 import org.apache.tomee.patch.core.Skips;
 import org.apache.tomee.patch.core.Transformation;
 import org.apache.tomee.patch.core.ZipToTar;
@@ -77,9 +81,11 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -88,8 +94,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 @Mojo(name = "run", requiresDependencyResolution = ResolutionScope.RUNTIME_PLUS_SYSTEM, defaultPhase = LifecyclePhase.PACKAGE, requiresProject = true, threadSafe = true)
 public class PatchMojo extends AbstractMojo {
@@ -202,6 +206,16 @@ public class PatchMojo extends AbstractMojo {
     private Boolean transformSources;
 
     /**
+     * Timestamp for reproducible output archive entries, either formatted as ISO 8601
+     * {@code yyyy-MM-dd'T'HH:mm:ssXXX} or as an int representing seconds since the epoch, like
+     * <a href="https://maven.apache.org/guides/mini/guide-reproducible-builds.html">the Maven archivers</a>.
+     * If set, all entries of the patched archives and the patched source jars get this time
+     * and are sorted by name, so the output is reproducible.
+     */
+    @Parameter(defaultValue = "${project.build.outputTimestamp}")
+    private String outputTimestamp;
+
+    /**
      * Attach created *.tar.gz files as artifacts. Only works if {@code createTarGz} is set to {@code true}.
      */
     @Parameter(defaultValue = "false")
@@ -296,6 +310,8 @@ public class PatchMojo extends AbstractMojo {
      */
     public void execute() throws MojoExecutionException, CompilationFailureException {
         try {
+            final Instant timestamp = parseOutputTimestamp();
+
             Files.mkdir(patchClasspathDirectory);
 
             // Select the zip files and jars we'll be potentially patching
@@ -311,7 +327,8 @@ public class PatchMojo extends AbstractMojo {
             final List<Clazz> clazzes = classes();
 
             final Transformation transformation = new Transformation(clazzes, patchResourceDirectory, replace, skips,
-                                                                     fileModes, add, new MavenLog(getLog()), skipTransform);
+                                                                     fileModes, add, new MavenLog(getLog()), skipTransform,
+                                                                     timestamp);
             for (final Artifact artifact : artifacts) {
                 final File file = artifact.getFile();
                 getLog().debug("Patching " + file.getAbsolutePath());
@@ -337,7 +354,7 @@ public class PatchMojo extends AbstractMojo {
                 }
             }
 
-            updateSourceJar();
+            updateSourceJar(timestamp);
 
             transformation.complete();
         } catch (IOException | MojoFailureException e) {
@@ -345,7 +362,21 @@ public class PatchMojo extends AbstractMojo {
         }
     }
 
-    private void updateSourceJar() throws IOException {
+    private Instant parseOutputTimestamp() throws MojoExecutionException {
+        try {
+            final Instant timestamp = new OutputTimestamp(outputTimestamp).getInstant();
+            if (timestamp != null) {
+                getLog().debug("Using " + timestamp + " for reproducible output");
+            }
+            return timestamp;
+        } catch (final IllegalArgumentException e) {
+            throw new MojoExecutionException(e.getMessage(), e);
+        }
+    }
+
+    private void updateSourceJar(final Instant timestamp) throws IOException {
+        final ReproducibleZip reproducibleZip = timestamp == null ? null : new ReproducibleZip(timestamp);
+
         final List<Artifact> attachedArtifacts = this.project.getAttachedArtifacts();
         final List<File> sourceJars = attachedArtifacts.stream()
                 .filter(Artifact::hasClassifier)
@@ -367,16 +398,24 @@ public class PatchMojo extends AbstractMojo {
 
             final File patchedSourceJar = new File(patchClasspathDirectory, sourceJar.getName() + ".patched");
 
-            try (final ZipOutputStream zipOutputStream = new ZipOutputStream(IO.write(patchedSourceJar))) {
-                final List<File> files = Dir.from(extractedZip).files().collect(Collectors.toList());
+            final int beginIndex = extractedZip.getAbsolutePath().length() + 1;
+            final Comparator<String> order = reproducibleZip == null ? Comparator.naturalOrder() : reproducibleZip.getEntryOrder();
+            final List<String> names = Dir.from(extractedZip).files()
+                    .map(file -> file.getAbsolutePath().substring(beginIndex).replace(File.separatorChar, '/'))
+                    .sorted(order)
+                    .collect(Collectors.toList());
 
-                final int beginIndex = extractedZip.getAbsolutePath().length() + 1;
-
-                for (File file : files) {
-                    final String relativeFileName = file.getAbsolutePath().substring(beginIndex);
-                    zipOutputStream.putNextEntry(new ZipEntry(relativeFileName));
-                    zipOutputStream.write(IO.readBytes(file));
+            try (final ZipArchiveOutputStream zipOutputStream = new ZipArchiveOutputStream(IO.write(patchedSourceJar))) {
+                for (final String name : names) {
+                    final ZipArchiveEntry entry = new ZipArchiveEntry(name);
+                    if (reproducibleZip != null) {
+                        reproducibleZip.normalize(entry);
+                    }
+                    zipOutputStream.putArchiveEntry(entry);
+                    zipOutputStream.write(IO.readBytes(new File(extractedZip, name)));
+                    zipOutputStream.closeArchiveEntry();
                 }
+                zipOutputStream.finish();
             }
 
             IO.copy(patchedSourceJar, sourceJar);
@@ -417,6 +456,7 @@ public class PatchMojo extends AbstractMojo {
         return Dir.from(buildDirectory).files()
                 .filter(file -> file.getName().endsWith(".class"))
                 .map(file -> new Clazz(Paths.childPath(buildDirectory, file), file))
+                .sorted(Comparator.comparing(Clazz::getName))
                 .collect(Collectors.toList());
     }
 
@@ -448,6 +488,7 @@ public class PatchMojo extends AbstractMojo {
                 .files()
                 .filter(File::isFile)
                 .filter(this::isJar)
+                .sorted(Comparator.comparing(File::getAbsolutePath))
                 .forEach(jars::add);
 
         return jars;
