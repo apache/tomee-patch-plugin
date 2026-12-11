@@ -39,6 +39,11 @@
   <url>http://tomee.apache.org</url>
   <inceptionYear>1999</inceptionYear>
 
+  <properties>
+    <!-- updated by maven-release-plugin -->
+    <project.build.outputTimestamp>2026-10-09T18:32:58Z</project.build.outputTimestamp>
+  </properties>
+
   <prerequisites>
     <maven>3.2.5</maven>
   </prerequisites>
@@ -85,6 +90,16 @@
   </modules>
 
   <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <!-- the version of the Apache parent has non-reproducible output, see artifact:check-buildplan -->
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-remote-resources-plugin</artifactId>
+          <version>3.3.0</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
