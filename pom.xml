@@ -42,6 +42,7 @@
   <properties>
     <!-- Reproducible builds; maven-release-plugin sets it to the release time -->
     <project.build.outputTimestamp>2026-10-09T18:32:58Z</project.build.outputTimestamp>
+    <jacoco.version>0.8.16</jacoco.version>
   </properties>
 
   <scm>
@@ -141,5 +142,35 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <!-- Test coverage: mvn verify -Pjacoco, the reports are in target/site/jacoco of each module -->
+      <id>jacoco</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.jacoco</groupId>
+            <artifactId>jacoco-maven-plugin</artifactId>
+            <version>${jacoco.version}</version>
+            <executions>
+              <execution>
+                <id>prepare-agent</id>
+                <goals>
+                  <goal>prepare-agent</goal>
+                </goals>
+              </execution>
+              <execution>
+                <id>report</id>
+                <goals>
+                  <goal>report</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
 

@@ -38,6 +38,8 @@
   <properties>
     <maven.version>3.3.9</maven.version>
     <plexus-compiler.version>2.19.0</plexus-compiler.version>
+    <!-- JVM options of the Maven runs of the integration tests, set by the jacoco profile -->
+    <invoker.mavenOpts />
   </properties>
 
   <dependencies>
@@ -130,7 +132,72 @@
           <goalPrefix>tomee-patch</goalPrefix>
         </configuration>
       </plugin>
+      <plugin>
+        <!-- Integration tests in src/it: each one is a Maven project that runs the plugin -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-invoker-plugin</artifactId>
+        <configuration>
+          <cloneProjectsTo>${project.build.directory}/it</cloneProjectsTo>
+          <localRepositoryPath>${project.build.directory}/local-repo</localRepositoryPath>
+          <settingsFile>src/it/settings.xml</settingsFile>
+          <pomIncludes>
+            <pomInclude>*/pom.xml</pomInclude>
+          </pomIncludes>
+          <postBuildHookScript>verify</postBuildHookScript>
+          <!-- commons-compress for the verify scripts -->
+          <addTestClassPath>true</addTestClassPath>
+          <goals>
+            <goal>package</goal>
+          </goals>
+          <mavenOpts>${invoker.mavenOpts}</mavenOpts>
+          <showErrors>true</showErrors>
+          <streamLogsOnFailures>true</streamLogsOnFailures>
+          <skipInvocation>${skipTests}</skipInvocation>
+        </configuration>
+        <executions>
+          <execution>
+            <id>integration-test</id>
+            <goals>
+              <goal>install</goal>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <!-- Also record the coverage of the plugin in the Maven runs of the integration tests -->
+      <id>jacoco</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.jacoco</groupId>
+            <artifactId>jacoco-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>prepare-agent-integration</id>
+                <goals>
+                  <goal>prepare-agent-integration</goal>
+                </goals>
+                <configuration>
+                  <propertyName>invoker.mavenOpts</propertyName>
+                </configuration>
+              </execution>
+              <execution>
+                <id>report-integration</id>
+                <goals>
+                  <goal>report-integration</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
 
