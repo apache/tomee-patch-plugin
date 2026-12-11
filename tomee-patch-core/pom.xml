@@ -61,6 +61,14 @@
       <version>0.12</version>
       <!-- the tests scan the transformed bytecode with it -->
       <scope>test</scope>
+      <exclusions>
+        <!-- Only needed to compile jkta. On the classpath, javac (before JDK 23) runs it as an
+             annotation processor, and this old version fails on JDK 17 and 21. -->
+        <exclusion>
+          <groupId>org.projectlombok</groupId>
+          <artifactId>lombok</artifactId>
+        </exclusion>
+      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.apache.commons</groupId>
