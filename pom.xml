@@ -32,7 +32,7 @@
   <groupId>org.apache.tomee.patch</groupId>
   <artifactId>tomee-patch-parent</artifactId>
   <packaging>pom</packaging>
-  <version>1.0.0-SNAPSHOT</version>
+  <version>1.0.0</version>
 
   <name>Apache TomEE Patch Plugin</name>
   <description>Tools and Maven Plugin to help complete the javax-to-jakarta bytecode transformation and to patch jars and archives with other modifications: replace classes with compiled patch sources, replace jars and resources, add resources and set file modes</description>
@@ -41,7 +41,7 @@
 
   <properties>
     <!-- Reproducible builds; maven-release-plugin sets it to the release time -->
-    <project.build.outputTimestamp>2026-12-11T15:52:16Z</project.build.outputTimestamp>
+    <project.build.outputTimestamp>2026-12-11T16:25:16Z</project.build.outputTimestamp>
     <jacoco.version>0.8.16</jacoco.version>
     <!-- The output targets Java 17, the Java version of TomEE 10 -->
     <javaVersion>17</javaVersion>
@@ -55,7 +55,7 @@
     <connection>scm:git:git@github.com:apache/tomee-patch-plugin.git</connection>
     <url>scm:git:git@github.com:apache/tomee-patch-plugin.git</url>
     <developerConnection>scm:git:git@github.com:apache/tomee-patch-plugin.git</developerConnection>
-    <tag>HEAD</tag>
+    <tag>tomee-patch-parent-1.0.0</tag>
   </scm>
 
   <issueManagement>
