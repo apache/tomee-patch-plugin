@@ -16,7 +16,7 @@
 # See https://github.com/apache/infrastructure-asfyaml
 
 github:
-  description: "Apache TomEE Patch Plugin: completes the javax-to-jakarta bytecode transformation of the TomEE distributions"
+  description: "Apache TomEE Patch Plugin: completes the javax-to-jakarta bytecode transformation of the TomEE distributions and patches jars and archives with other modifications: replacing classes with compiled patch sources, replacing jars and resources, adding resources and setting file modes"
   homepage: https://tomee.apache.org/
   labels:
     - tomee

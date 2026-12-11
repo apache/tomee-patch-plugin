@@ -35,7 +35,7 @@
   <version>0.11-SNAPSHOT</version>
 
   <name>Apache TomEE Patch Plugin</name>
-  <description>Tools and Maven Plugin to help complete the javax-to-jakarta bytecode transformation</description>
+  <description>Tools and Maven Plugin to help complete the javax-to-jakarta bytecode transformation and to patch jars and archives with other modifications: replace classes with compiled patch sources, replace jars and resources, add resources and set file modes</description>
   <url>https://tomee.apache.org</url>
   <inceptionYear>1999</inceptionYear>
 
