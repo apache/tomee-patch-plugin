@@ -25,7 +25,7 @@
   <parent>
     <groupId>org.apache</groupId>
     <artifactId>apache</artifactId>
-    <version>27</version>
+    <version>40</version>
     <relativePath><!--Resolve on repository--></relativePath>
   </parent>
 
@@ -36,17 +36,13 @@
 
   <name>Apache TomEE Patch Plugin</name>
   <description>Tools and Maven Plugin to help complete the javax-to-jakarta bytecode transformation</description>
-  <url>http://tomee.apache.org</url>
+  <url>https://tomee.apache.org</url>
   <inceptionYear>1999</inceptionYear>
 
   <properties>
-    <!-- updated by maven-release-plugin -->
+    <!-- Reproducible builds; maven-release-plugin sets it to the release time -->
     <project.build.outputTimestamp>2026-10-09T18:32:58Z</project.build.outputTimestamp>
   </properties>
-
-  <prerequisites>
-    <maven>3.2.5</maven>
-  </prerequisites>
 
   <scm>
     <connection>scm:git:git@github.com:apache/tomee-patch-plugin.git</connection>
@@ -57,7 +53,7 @@
 
   <issueManagement>
     <system>jira</system>
-    <url>http://issues.apache.org/jira/browse/TOMEE</url>
+    <url>https://issues.apache.org/jira/browse/TOMEE</url>
   </issueManagement>
 
   <mailingLists>
@@ -66,21 +62,21 @@
       <subscribe>commits-subscribe@tomee.apache.org</subscribe>
       <unsubscribe>commits-unsubscribe@tomee.apache.org</unsubscribe>
       <post>commits@tomee.apache.org</post>
-      <archive>http://mail-archives.apache.org/mod_mbox/tomee-commits/</archive>
+      <archive>https://lists.apache.org/list.html?commits@tomee.apache.org</archive>
     </mailingList>
     <mailingList>
       <name>TomEE Developer List</name>
       <subscribe>dev-subscribe@tomee.apache.org</subscribe>
       <unsubscribe>dev-unsubscribe@tomee.apache.org</unsubscribe>
       <post>dev@tomee.apache.org</post>
-      <archive>http://mail-archives.apache.org/mod_mbox/tomee-dev/</archive>
+      <archive>https://lists.apache.org/list.html?dev@tomee.apache.org</archive>
     </mailingList>
     <mailingList>
       <name>TomEE Users List</name>
       <subscribe>users-subscribe@tomee.apache.org</subscribe>
       <unsubscribe>users-unsubscribe@tomee.apache.org</unsubscribe>
       <post>users@tomee.apache.org</post>
-      <archive>http://mail-archives.apache.org/mod_mbox/tomee-users/</archive>
+      <archive>https://lists.apache.org/list.html?users@tomee.apache.org</archive>
     </mailingList>
   </mailingLists>
 
@@ -90,39 +86,10 @@
   </modules>
 
   <build>
-    <pluginManagement>
-      <plugins>
-        <plugin>
-          <!-- the version of the Apache parent has non-reproducible output, see artifact:check-buildplan -->
-          <groupId>org.apache.maven.plugins</groupId>
-          <artifactId>maven-remote-resources-plugin</artifactId>
-          <version>3.3.0</version>
-        </plugin>
-      </plugins>
-    </pluginManagement>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.15.0</version>
-        <configuration>
-          <source>1.8</source>
-          <target>1.8</target>
-        </configuration>
-      </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-javadoc-plugin</artifactId>
-        <version>3.12.0</version>
-        <configuration>
-          <source>8</source>
-          <release>8</release>
-        </configuration>
-      </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-release-plugin</artifactId>
-        <version>3.3.1</version>
         <configuration>
           <!-- the following settings are important when working with git -->
           <localCheckout>true</localCheckout>
