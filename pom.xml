@@ -46,6 +46,9 @@
     <!-- The output targets Java 17, the Java version of TomEE 10 -->
     <javaVersion>17</javaVersion>
     <minimalJavaBuildVersion>17</minimalJavaBuildVersion>
+    <!-- Project key in Apache Trusted Releases (https://releases.apache.org), for the push-to-atr
+         profile of the parent; the default would be the artifactId tomee-patch-parent -->
+    <atr.project>tomee-patch-plugin</atr.project>
   </properties>
 
   <scm>
