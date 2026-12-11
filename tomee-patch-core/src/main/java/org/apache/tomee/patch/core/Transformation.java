@@ -42,10 +42,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static org.tomitribe.jkta.util.Predicates.not;
 
 public class Transformation {
 
@@ -566,7 +566,7 @@ public class Transformation {
                 .collect(Collectors.toList());
 
         final List<Clazz> unappliedPatches = classes.stream()
-                .filter(not(Clazz::isApplied))
+                .filter(Predicate.not(Clazz::isApplied))
                 .collect(Collectors.toList());
 
         final int applied = appliedPatches.stream()

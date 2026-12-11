@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The output targets Java 8, the build needs Java 17 (apache-rat-plugin)
+        # The output targets Java 17 (TomEE 10)
         os: [ ubuntu-latest ]
         java: [ 17, 21, 25 ]
         include:

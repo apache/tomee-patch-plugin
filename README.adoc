@@ -158,7 +158,7 @@ If `project.build.outputTimestamp` is set (or the `outputTimestamp` parameter), 
 
 ## Building
 
-The build needs JDK 17 or newer and Maven 3.9 or newer; the output targets Java 8.
+The build needs JDK 17 or newer and Maven 3.9 or newer; the output targets Java 17 (TomEE 10).
 
     mvn clean verify
 

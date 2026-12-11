@@ -32,7 +32,7 @@
   <groupId>org.apache.tomee.patch</groupId>
   <artifactId>tomee-patch-parent</artifactId>
   <packaging>pom</packaging>
-  <version>0.11-SNAPSHOT</version>
+  <version>1.0.0-SNAPSHOT</version>
 
   <name>Apache TomEE Patch Plugin</name>
   <description>Tools and Maven Plugin to help complete the javax-to-jakarta bytecode transformation and to patch jars and archives with other modifications: replace classes with compiled patch sources, replace jars and resources, add resources and set file modes</description>
@@ -41,9 +41,10 @@
 
   <properties>
     <!-- Reproducible builds; maven-release-plugin sets it to the release time -->
-    <project.build.outputTimestamp>2026-10-09T18:32:58Z</project.build.outputTimestamp>
+    <project.build.outputTimestamp>2026-12-11T15:52:16Z</project.build.outputTimestamp>
     <jacoco.version>0.8.16</jacoco.version>
-    <!-- The output targets Java 8 (javaVersion of the parent), the build needs Java 17 (apache-rat-plugin) -->
+    <!-- The output targets Java 17, the Java version of TomEE 10 -->
+    <javaVersion>17</javaVersion>
     <minimalJavaBuildVersion>17</minimalJavaBuildVersion>
   </properties>
 
@@ -87,6 +88,36 @@
     <module>tomee-patch-core</module>
     <module>tomee-patch-plugin</module>
   </modules>
+
+  <dependencyManagement>
+    <!-- Newer versions of transitive dependencies, so the plugin runs with current releases -->
+    <dependencies>
+      <dependency>
+        <!-- of commons-compress -->
+        <groupId>commons-io</groupId>
+        <artifactId>commons-io</artifactId>
+        <version>2.22.0</version>
+      </dependency>
+      <dependency>
+        <!-- of commons-compress -->
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-lang3</artifactId>
+        <version>3.22.0</version>
+      </dependency>
+      <dependency>
+        <!-- of commons-compress -->
+        <groupId>commons-codec</groupId>
+        <artifactId>commons-codec</artifactId>
+        <version>1.23.0</version>
+      </dependency>
+      <dependency>
+        <!-- of maven-artifact-transfer -->
+        <groupId>org.apache.maven.shared</groupId>
+        <artifactId>maven-common-artifact-filters</artifactId>
+        <version>3.4.0</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <build>
     <plugins>

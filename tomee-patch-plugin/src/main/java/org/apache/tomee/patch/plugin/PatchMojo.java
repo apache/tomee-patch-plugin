@@ -67,13 +67,12 @@ import org.codehaus.plexus.compiler.CompilerResult;
 import org.codehaus.plexus.compiler.manager.CompilerManager;
 import org.codehaus.plexus.compiler.manager.NoSuchCompilerException;
 import org.codehaus.plexus.util.StringUtils;
-import org.tomitribe.jkta.usage.Dir;
-import org.tomitribe.jkta.util.Paths;
 import org.tomitribe.swizzle.stream.StreamBuilder;
 import org.tomitribe.util.Files;
 import org.tomitribe.util.IO;
 import org.tomitribe.util.Mvn;
 import org.tomitribe.util.Zips;
+import org.tomitribe.util.dir.Dir;
 
 import java.io.File;
 import java.io.IOException;
@@ -402,7 +401,7 @@ public class PatchMojo extends AbstractMojo {
 
             final int beginIndex = extractedZip.getAbsolutePath().length() + 1;
             final Comparator<String> order = reproducibleZip == null ? Comparator.naturalOrder() : reproducibleZip.getEntryOrder();
-            final List<String> names = Dir.from(extractedZip).files()
+            final List<String> names = Dir.of(Dir.class, extractedZip).files()
                     .map(file -> file.getAbsolutePath().substring(beginIndex).replace(File.separatorChar, '/'))
                     .sorted(order)
                     .collect(Collectors.toList());
@@ -455,11 +454,20 @@ public class PatchMojo extends AbstractMojo {
     }
 
     private List<Clazz> classes() {
-        return Dir.from(buildDirectory).files()
+        return Dir.of(Dir.class, buildDirectory).files()
                 .filter(file -> file.getName().endsWith(".class"))
-                .map(file -> new Clazz(Paths.childPath(buildDirectory, file), file))
+                .map(file -> new Clazz(childPath(buildDirectory, file), file))
                 .sorted(Comparator.comparing(Clazz::getName))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * The path of {@code file} relative to {@code parent}
+     */
+    private static String childPath(final File parent, final File file) {
+        final String parentPath = parent.getAbsolutePath();
+        final String path = file.getAbsolutePath();
+        return path.startsWith(parentPath) ? path.substring(parentPath.length() + 1) : path;
     }
 
     /**
@@ -486,7 +494,7 @@ public class PatchMojo extends AbstractMojo {
                 .forEach(jars::add);
 
         // Add any extracted files that are jars
-        Dir.from(patchClasspathDirectory)
+        Dir.of(Dir.class, patchClasspathDirectory)
                 .files()
                 .filter(File::isFile)
                 .filter(this::isJar)

@@ -26,6 +26,9 @@ import org.tomitribe.util.PrintString;
 import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.zip.GZIPInputStream;
 
 import static org.junit.Assert.assertEquals;
@@ -63,14 +66,16 @@ public class ZipToTarTest {
             }
         }
 
-        String lineSeperator = System.getProperty("line.separator");
-        assertEquals("" +
-                "6 33188 color/red/crimson.txt" + lineSeperator +
-                "6 33188 color/red/ruby.txt" + lineSeperator +
-                "6 493 color/blue/navy.sh" + lineSeperator +
-                "6 33188 color/green/forest.txt" + lineSeperator +
-                "14 33188 index.txt" + lineSeperator
-            , out.toString());
+        // the order of the entries is the order of the zip
+        final List<String> lines = new ArrayList<>(Arrays.asList(out.toString().split("\\R")));
+        Collections.sort(lines);
+        assertEquals(Arrays.asList(
+                "14 33188 index.txt",
+                "6 33188 color/green/forest.txt",
+                "6 33188 color/red/crimson.txt",
+                "6 33188 color/red/ruby.txt",
+                "6 493 color/blue/navy.sh"
+        ), lines);
     }
 
 }
