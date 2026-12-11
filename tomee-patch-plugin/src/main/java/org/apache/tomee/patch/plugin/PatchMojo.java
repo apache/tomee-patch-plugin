@@ -346,7 +346,9 @@ public class PatchMojo extends AbstractMojo {
 
                     if (attach) {
                         final String classifier = artifact.getClassifier();
-                        final AttachedArtifact attachedArtifact = new AttachedArtifact(project.getArtifact(), "tar.gz", classifier, project.getArtifact().getArtifactHandler());
+                        // the handler of the type, not of the project, so the extension is tar.gz
+                        final AttachedArtifact attachedArtifact = new AttachedArtifact(project.getArtifact(), "tar.gz", classifier,
+                                artifactHandlerManager.getArtifactHandler("tar.gz"));
                         attachedArtifact.setFile(tarGz);
                         attachedArtifact.setResolved(true);
                         project.addAttachedArtifact(attachedArtifact);
