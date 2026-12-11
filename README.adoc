@@ -14,157 +14,399 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ////
+= Apache TomEE Patch Plugin
+:toc: macro
+:toclevels: 2
 
-In the configuration of the plugin you can have a directive like the following:
+A Maven plugin that patches the archives a build produces: zips, wars, ears, rars and jars, including
+the jars nested inside them.
 
-      <plugin>
-        <groupId>org.apache.tomee.patch</groupId>
-        <artifactId>tomee-patch-plugin</artifactId>
-        <version>0.4-SNAPSHOT</version>
-        <configuration>
-          <select>tomee-plume-webapp-transformed-.*\.war</select>
-          <patchSources>
-            <source>${project.basedir}/../../transform/src/patch/java/</source>
-            <source>${project.basedir}/src/patch/java/</source>
-          </patchSources>
-          <replace>
-            <jars>
-              <jakarta.faces-3.0.0.jar>org.glassfish:jakarta.faces:jar:3.0.0</jakarta.faces-3.0.0.jar>
-              <eclipselink-3.0.0.jar>org.eclipse.persistence:eclipselink:jar:3.0.0</eclipselink-3.0.0.jar>
-            </jars>
-            <resources>
-              <openejb-version.properties>${project.build.outputDirectory}/openejb-version.properties</openejb-version.properties>
-            </resources>
-          </replace>
-        </configuration>
-        <executions>
-          <execution>
-            <goals>
-              <goal>run</goal>
-            </goals>
-            <phase>package</phase>
-          </execution>
-        </executions>
-      </plugin>
+It was written to complete the `javax` to `jakarta` bytecode transformation of the Apache TomEE
+distributions, after the Eclipse Transformer has done most of the work. It can also patch archives
+with other modifications:
 
-## Select what archives to patch
+* replace classes with classes compiled from patch sources,
+* replace whole jars with artifacts from a Maven repository,
+* replace and add resources,
+* leave selected jars untouched, for example signed jars,
+* set the file modes of entries and create a `tar.gz` from a zip,
+* produce reproducible output.
 
-The `<select>` setting is what tells the plugin which binaries to modify.  Its value is a regular expression.
+toc::[]
 
-        <configuration>
-          <select>tomee-plume-webapp-transformed-.*\.war</select>
-        </configuration>
+== Requirements
 
-In the above setting we're saying we want to patch the output of the Eclipse Transformer.  The input to the transformer is the regular `tomee-plume-webapp-9.0.0-M123-SNAPSHOT.war` file and the output is a new `tomee-plume-webapp-transformed-9.0.0-M123-SNAPSHOT.war` file.  It's the "transformed" file we want to further patch.
+[cols="1,1,1"]
+|===
+| Plugin version | Java | Maven
 
-## Source Java Files
+| 1.0.0 and newer
+| 17 or newer
+| 3.6.3 or newer
 
-The `<patchSources>` list allows us to specify locations where *.java files live.  The following configuration is enabled by default and does not need to be specified:
+| 0.10 and older
+| 8 or newer
+| 3.2.5 or newer
+|===
 
-        <configuration>
-          <patchSources>
-            <source>${project.basedir}/src/patch/java/</source>
-          </patchSources>
-        </configuration>
+== Quick start
+
+[source,xml]
+----
+<plugin>
+  <groupId>org.apache.tomee.patch</groupId>
+  <artifactId>tomee-patch-plugin</artifactId>
+  <version>${tomee-patch-plugin.version}</version>
+  <configuration>
+    <select>tomee-plume-webapp-transformed-.*\.war</select>
+    <patchSources>
+      <source>${project.basedir}/../../transform/src/patch/java/</source>
+      <source>${project.basedir}/src/patch/java/</source>
+    </patchSources>
+    <replace>
+      <jars>
+        <jakarta.faces-3.0.0.jar>org.glassfish:jakarta.faces:jar:3.0.0</jakarta.faces-3.0.0.jar>
+        <eclipselink-3.0.0.jar>org.eclipse.persistence:eclipselink:jar:3.0.0</eclipselink-3.0.0.jar>
+      </jars>
+      <resources>
+        <openejb-version.properties>${project.build.outputDirectory}/openejb-version.properties</openejb-version.properties>
+      </resources>
+    </replace>
+  </configuration>
+  <executions>
+    <execution>
+      <goals>
+        <goal>run</goal>
+      </goals>
+    </execution>
+  </executions>
+</plugin>
+----
+
+The plugin has a single goal, `run` (`tomee-patch:run`), bound to the `package` phase by default. It
+must run after the plugins that create the archives to patch, so declare it after them in the POM.
+
+== How it works
+
+For every archive selected with `<select>`, the plugin:
+
+. extracts the archive and compiles the patch sources (`<patchSources>`) against the jars found in it,
+. rewrites every entry of the archive and of the archives nested in it:
+** a class that has a compiled patch class of the same name is replaced by that patch class,
+** other classes and resources get the `javax` to `jakarta` renames (unless `<skipTransform>` is set),
+** jars and resources listed in `<replace>` are replaced, jars listed in `<skips>` are copied unchanged,
+** signature files (`META-INF/*.SF`, `*.DSA`, `*.RSA`) are removed, as the signed content changed,
+** resources listed in `<add>` are added,
+. writes the patched archive over the original one, and optionally a `tar.gz` next to a zip
+  (`<createTarGz>`).
+
+The build fails if a patch class was not applied to any archive, so a patch that no longer matches
+anything does not go unnoticed.
+
+If the project attaches a source jar (classifier `sources`), the patch sources are copied into it too,
+so the sources match the patched classes.
+
+== Configuration
+
+=== Select what archives to patch
+
+The `<select>` setting tells the plugin which binaries to modify. Its value is a regular expression,
+matched against the file names of the artifact and the attached artifacts of the project. The default
+is `jakartaee9.*\.zip`.
+
+[source,xml]
+----
+<configuration>
+  <select>tomee-plume-webapp-transformed-.*\.war</select>
+</configuration>
+----
+
+In the above setting we're saying we want to patch the output of the Eclipse Transformer. The input to
+the transformer is the regular `tomee-plume-webapp-9.0.0-M123-SNAPSHOT.war` file and the output is a new
+`tomee-plume-webapp-transformed-9.0.0-M123-SNAPSHOT.war` file. It's the "transformed" file we want to
+further patch.
+
+The build fails if no artifact matches; the error lists the available artifacts.
+
+=== Patch sources
+
+The `<patchSources>` list specifies the locations of `*.java` files. The following configuration is the
+default and does not need to be specified:
+
+[source,xml]
+----
+<configuration>
+  <patchSources>
+    <source>${project.basedir}/src/patch/java/</source>
+  </patchSources>
+</configuration>
+----
 
 Multiple locations can be specified, for example:
 
-        <configuration>
-          <patchSources>
-            <source>${project.basedir}/src/patch/java/</source>
-            <source>${project.basedir}/../../transform/src/patch/java/</source>
-          </patchSources>
-        </configuration>
+[source,xml]
+----
+<configuration>
+  <patchSources>
+    <source>${project.basedir}/src/patch/java/</source>
+    <source>${project.basedir}/../../transform/src/patch/java/</source>
+  </patchSources>
+</configuration>
+----
 
-Being able to have multiple locations for patch files keeps us from having to duplicate patch files as we build multiple war files in multiple modules.  The above configuration says grab the *.java files from the `transform` module and the *.java files from this module.
+Being able to have multiple locations for patch files keeps us from having to duplicate patch files as
+we build multiple war files in multiple modules. The above configuration says grab the `*.java` files
+from the `transform` module and the `*.java` files from this module.
 
-We will copy these into the `target/` directory and compile them using any *.jar files we find in the war file to create the classpath.  These compiled classes are then used to overwrite any classes by that name in any part of the war or its libraries.  This is how we handle corner cases that are too complicated to deal with using bytecode tools -- we can just specify an alternate source file.
+The sources are copied to `target/patch-sources` and compiled to `target/patch-classes`, with all jars
+found in the selected archives on the classpath. These compiled classes then replace any classes by that
+name in any part of the archive or its libraries. This is how we handle corner cases that are too
+complicated to deal with using bytecode tools: we can just specify an alternate source file.
 
-## Excluding Specific Java Source Files
+With `<transformSources>true</transformSources>`, the `javax` imports of the patch sources are renamed
+to `jakarta` before they are compiled, so a source copied from the `javax` version of a library can be
+used unchanged.
 
-In the situation where you want to exclude certain java packages from the patching process, you can exclude them via `<sourceExcludes>` as follows:
+==== Excluding patch sources
 
-        <configuration>
-          <sourceExcludes>
-            <exclude>org/apache/cxf</exclude>
-          </sourceExcludes>
-        </configuration>
+To exclude some patch sources, list regular expressions in `<sourceExcludes>`. They are matched against
+the path of each file and directory, relative to its patch source location:
 
-The above will skip all sources found under the `org/apache/cxf` package directory.  This can be nice when trying a library upgrade to see if something that previously needed a patch is now fixed.
+[source,xml]
+----
+<configuration>
+  <sourceExcludes>
+    <exclude>org/apache/cxf</exclude>
+  </sourceExcludes>
+</configuration>
+----
 
-## Adding Dependencies for compiled patches
+The above skips all sources in the `org/apache/cxf` package directory. This can be nice when trying a
+library upgrade to see if something that previously needed a patch is now fixed.
 
-If the sources have dependencies on jars not found in the zip itself, those can be added to the configuration as follows.
+==== Dependencies of the patch sources
 
-    <configuration>
-      <dependencies>
-        <dependency>org.apache.aries.blueprint:blueprint-parser:jar:1.6.0</dependency>
-        <dependency>org.apache.aries.blueprint:org.apache.aries.blueprint.api:jar:1.0.1</dependency>
-        <dependency>org.apache.aries.blueprint:org.apache.aries.blueprint.core:jar:1.10.2</dependency>
-        <dependency>org.apache.tomcat:tomcat-servlet-api:jar:10.0.4</dependency>
-        <dependency>org.osgi:org.osgi.core:jar:6.0.0</dependency>
-        <dependency>org.osgi:osgi.cmpn:jar:6.0.0</dependency>
-        <dependency>org.ow2.asm:asm:jar:9.1</dependency>
-        <dependency>org.springframework:spring-aop:jar:5.3.6</dependency>
-        <dependency>org.springframework:spring-beans:jar:5.3.6</dependency>
-        <dependency>org.springframework:spring-context:jar:5.3.6</dependency>
-        <dependency>org.springframework:spring-core:jar:5.3.6</dependency>
-        <dependency>org.springframework:spring-webmvc:jar:5.3.6</dependency>
-      </dependencies>
-    </configuration>
+If the sources need jars that are not in the archive itself, add them as Maven coordinates
+(`groupId:artifactId:type:version`):
 
-Note that transitive dependecies are not supported, so each jar directly needed to compile must be specified individually.
+[source,xml]
+----
+<configuration>
+  <dependencies>
+    <dependency>org.apache.aries.blueprint:blueprint-parser:jar:1.6.0</dependency>
+    <dependency>org.apache.tomcat:tomcat-servlet-api:jar:10.0.4</dependency>
+    <dependency>org.osgi:org.osgi.core:jar:6.0.0</dependency>
+    <dependency>org.springframework:spring-core:jar:5.3.6</dependency>
+  </dependencies>
+</configuration>
+----
 
-## Replacing Jar files in the Archive
+A dependency is taken from the local repository, or downloaded from the repositories of the project
+(or `<remoteRepositories>`, a comma separated list of `id::layout::url` or `url`). Only the listed jars
+are put on the classpath, so each jar needed to compile must be listed.
 
-The `<replace><jars>` list allows us to tell the plugin, "when you see a `jakarta.faces-3.0.0.jar` in the war file, replace it with the `org.glassfish:jakarta.faces:jar:3.0.0` artifact from our local maven repo."
+==== Compiler options
 
-        <configuration>
-          <replace>
-            <jars>
-              <hibernate-validator-7.0.0.Final.jar>org.hibernate.validator:hibernate-validator:jar:7.0.0.Final</hibernate-validator-7.0.0.Final.jar>
-              <jakarta.faces-3.0.0.jar>org.glassfish:jakarta.faces:jar:3.0.0</jakarta.faces-3.0.0.jar>
-              <eclipselink-3.0.0.jar>org.eclipse.persistence:eclipselink:jar:3.0.0</eclipselink-3.0.0.jar>
-            </jars>
-          </replace>
-        </configuration>
+The patch sources are compiled with `-source 1.8 -target 1.8` by default. Set `<release>` (or the
+`maven.compiler.release` property) to compile for a newer Java version, for example `17` for TomEE 10:
 
-We can use this to effectively restore any jars we do not want the Eclipse Transformer to modify.  This will be any jar file that already fully supports the Jakarta namespace, like the latest Eclipselink, Mojarra or MyFaces.  Of course in theory the Transformer shouldn't have a negative impact on jars that already support the new namespace, but why risk it when it's easy to gain 100% confidence the jar we ship is byte for byte the same one produced by the respective project.
+[source,xml]
+----
+<configuration>
+  <release>17</release>
+</configuration>
+----
 
-This setting could potentially also be used to do library upgrades via the patch plugin.
+The other compiler parameters follow the maven-compiler-plugin: `<source>`, `<target>`, `<encoding>`,
+`<compilerId>`, `<executable>`, `<compilerVersion>` and `<jdkToolchain>`, and the toolchain selected by
+the maven-toolchains-plugin is used.
 
-WARNING: At the moment this will maintain the original file name as found in the jar.  If you replace an old green-1.2.3.jar with a newer green-2.0.1.jar, the file name will still be green-1.2.3.jar but the contents will be green-2.0.1.jar.  A PR to fix this is welcome.
+=== Replacing jars
 
-## replace/resources
+The `<replace><jars>` map tells the plugin, "when you see a `jakarta.faces-3.0.0.jar` in the archive,
+replace it with the `org.glassfish:jakarta.faces:jar:3.0.0` artifact from our local Maven repository."
 
-The `<replace><jars>` list allows us to tell the plugin, "when you see an `openejb-version.properties` file anywhere in the war file or its libraries, replace it with the specially modified version from `target/classes/`."  In the module we're generating a new `openejb-version.properties` so we can change the version TomEE reports from "8.0.7-SNAPSHOT" to "9.0.0-M7-SNAPSHOT"
+[source,xml]
+----
+<configuration>
+  <replace>
+    <jars>
+      <hibernate-validator-7.0.0.Final.jar>org.hibernate.validator:hibernate-validator:jar:7.0.0.Final</hibernate-validator-7.0.0.Final.jar>
+      <jakarta.faces-3.0.0.jar>org.glassfish:jakarta.faces:jar:3.0.0</jakarta.faces-3.0.0.jar>
+      <eclipselink-3.0.0.jar>org.eclipse.persistence:eclipselink:jar:3.0.0</eclipselink-3.0.0.jar>
+    </jars>
+  </replace>
+</configuration>
+----
 
-## Skipping Jar files from the Archives
-This is useful when you have jars found in the archive need to preserve jar signature metadata.
-The `<skips><jars>` list allows you to tell the plugin which Jars should be skipped during archive transformation.
-Example configuration:
+We can use this to restore any jars we do not want the Eclipse Transformer to modify. This will be any
+jar file that already fully supports the Jakarta namespace, like the latest EclipseLink, Mojarra or
+MyFaces. In theory the Transformer shouldn't have a negative impact on jars that already support the new
+namespace, but why risk it when it's easy to gain 100% confidence the jar we ship is byte for byte the
+same one produced by the respective project.
 
-        <configuration>
-           <skips>
-               <jars>
-                 <eclipselink-3.0.0.jar>org.eclipse.persistence:eclipselink:jar:3.0.0</eclipselink-3.0.0.jar>
-                 <bcprov-jdk15on-1.69.jar>org.bouncycastle:bcprov-jdk15on:jar:1.69</bcprov-jdk15on-1.69.jar>
-               </jars>
-             </skips>
-        </configuration>
-## Reproducible output
+This setting can also be used to upgrade libraries via the patch plugin. The artifact must be in the
+local repository, for example as a dependency of the project.
 
-If `project.build.outputTimestamp` is set (or the `outputTimestamp` parameter), all entries of the patched archives, the patched source jars and the created `*.tar.gz` files get that time and are sorted by name, so the patched output is reproducible.
+WARNING: The replaced jar keeps the original file name. If you replace an old `green-1.2.3.jar` with a
+newer `green-2.0.1.jar`, the file name will still be `green-1.2.3.jar` but the contents will be
+`green-2.0.1.jar`. A PR to fix this is welcome.
 
-## Building
+=== Replacing resources
 
-The build needs JDK 17 or newer and Maven 3.9 or newer; the output targets Java 17 (TomEE 10).
+The `<replace><resources>` map tells the plugin, "when you see an `openejb-version.properties` file
+anywhere in the archive or its libraries, replace it with this file." The key is the file name of the
+resource, the value the path of the replacement.
 
-    mvn clean verify
+[source,xml]
+----
+<configuration>
+  <replace>
+    <resources>
+      <openejb-version.properties>${project.build.outputDirectory}/openejb-version.properties</openejb-version.properties>
+    </resources>
+  </replace>
+</configuration>
+----
 
-runs the unit tests, the integration tests of the plugin in `tomee-patch-plugin/src/it` and the Apache RAT license check, with the exclusions of `.rat-excludes`.  `mvn clean verify -Pjacoco` adds the coverage reports in `target/site/jacoco` (and `target/site/jacoco-it` for the plugin).
+In TomEE we generate a new `openejb-version.properties` this way, to change the version TomEE reports
+from "8.0.7-SNAPSHOT" to "9.0.0-M7-SNAPSHOT".
 
-The build itself is reproducible.  To check it, build the release artifacts twice and compare them:
+=== Adding resources
 
-    mvn clean install -Papache-release -Dgpg.skip -DskipTests
-    mvn clean verify artifact:compare -Papache-release -Dgpg.skip -DskipTests
+Resources can be added to an archive from the patch resource locations (`<patchResources>`, default
+`${project.basedir}/src/patch/resources`). The `<add><resources>` map has the file name of the archive
+as key and a regular expression as value, matched against the whole path of each file relative to the patch resource
+locations:
+
+[source,xml]
+----
+<configuration>
+  <add>
+    <resources>
+      <openejb-core-9.0.0.jar>META-INF/org.apache.openejb.extension</openejb-core-9.0.0.jar>
+    </resources>
+  </add>
+</configuration>
+----
+
+=== Skipping jars
+
+Jars listed in `<skips><jars>` are copied into the patched archive unchanged. This is useful for jars
+that need to keep their signature, which any change would break. A jar is skipped if its path in the
+archive contains the key; the value is for documentation only.
+
+[source,xml]
+----
+<configuration>
+  <skips>
+    <jars>
+      <eclipselink-3.0.0.jar>org.eclipse.persistence:eclipselink:jar:3.0.0</eclipselink-3.0.0.jar>
+      <bcprov-jdk15on-1.69.jar>org.bouncycastle:bcprov-jdk15on:jar:1.69</bcprov-jdk15on-1.69.jar>
+    </jars>
+  </skips>
+</configuration>
+----
+
+=== Patching without the jakarta transformation
+
+With `<skipTransform>true</skipTransform>`, classes and resources are copied without the `javax` to
+`jakarta` renames. Patch classes, replacements, additions, skips and file modes still apply, so the
+plugin can patch any archive, also one that has nothing to do with Jakarta EE.
+
+=== File modes and tar.gz
+
+`<fileModes>` sets the Unix file mode of the entries whose path matches a regular expression; the first
+matching rule wins. It applies to the patched archives and the created `tar.gz` files.
+
+`<createTarGz>true</createTarGz>` creates a `tar.gz` next to every patched zip, with the same content.
+With `<attach>true</attach>` it is attached to the project with the classifier of the zip, so it is
+installed and deployed too.
+
+[source,xml]
+----
+<configuration>
+  <select>apache-tomee-.*\.zip</select>
+  <createTarGz>true</createTarGz>
+  <attach>true</attach>
+  <fileModes>
+    <fileMode>
+      <pattern>.*/bin/.*\.sh</pattern>
+      <mode>0755</mode>
+    </fileMode>
+  </fileModes>
+</configuration>
+----
+
+=== Reproducible output
+
+If `project.build.outputTimestamp` is set (or the `<outputTimestamp>` parameter), all entries of the
+patched archives, the patched source jars and the created `tar.gz` files get that time and are sorted
+by name, and the `tar.gz` entries get no user or group. The patched output is then the same on every
+build, like the output of the Maven archivers, see
+https://maven.apache.org/guides/mini/guide-reproducible-builds.html[Configuring for Reproducible Builds].
+
+== Parameters
+
+[cols="2,1,4"]
+|===
+| Parameter | Default | Description
+
+| `select` | `jakartaee9.*\.zip` | Regular expression for the file names of the artifacts to patch
+| `patchSources` | `src/patch/java` | Locations of the patch sources
+| `sourceExcludes` | | Regular expressions for patch source paths to exclude
+| `transformSources` | `false` | Rename the `javax` imports of the patch sources to `jakarta`
+| `dependencies` | | Additional jars to compile the patch sources, as `groupId:artifactId:type:version`
+| `remoteRepositories` | | Repositories to download `dependencies` from, `id::layout::url` or `url`, comma separated
+| `transitive` | `true` | Download `dependencies` with their dependencies
+| `patchResources` | `src/patch/resources` | Locations of the resources for `add`
+| `replace` | | `jars`: jar file name to Maven coordinates; `resources`: resource file name to file
+| `add` | | `resources`: archive file name to a regular expression for the patch resources to add
+| `skips` | | `jars`: jars to copy unchanged
+| `skipTransform` | `false` | Do not rename `javax` to `jakarta` in classes and resources
+| `fileModes` | | `pattern` and octal `mode` of entries
+| `createTarGz` | `false` | Create a `tar.gz` from every patched zip
+| `attach` | `false` | Attach the created `tar.gz` files to the project
+| `outputTimestamp` | `${project.build.outputTimestamp}` | Timestamp of the entries for reproducible output
+| `source`, `target` | `1.8` | `-source` and `-target` of the compiler
+| `release` | | `--release` of the compiler
+| `encoding` | `${project.build.sourceEncoding}` | Encoding of the patch sources
+| `compilerId`, `executable`, `compilerVersion`, `jdkToolchain` | | Compiler selection, as in the maven-compiler-plugin
+|===
+
+== Building
+
+The build needs JDK 17 or newer and Maven 3.9 or newer.
+
+----
+mvn clean verify
+----
+
+runs the unit tests, the integration tests of the plugin in `tomee-patch-plugin/src/it` and the Apache
+RAT license check, with the exclusions of `.rat-excludes`. `mvn clean verify -Pjacoco` adds the coverage
+reports in `target/site/jacoco` (and `target/site/jacoco-it` for the plugin).
+
+The build itself is reproducible. To check it, build the release artifacts twice and compare them:
+
+----
+mvn clean install -Papache-release -Dgpg.skip -DskipTests
+mvn clean verify artifact:compare -Papache-release -Dgpg.skip -DskipTests
+----
+
+== Releasing
+
+Releases are made with the maven-release-plugin and the `apache-release` profile of the Apache parent
+POM, which creates the signed source release
+(`tomee-patch-parent-<version>-source-release.zip`). The source release passes the RAT check of
+https://releases.apache.org/[Apache Trusted Releases], which reads the exclusions from the
+`.rat-excludes` file at its top directory, and the `push-to-atr` profile of the parent POM uploads it.
+
+== Contributing
+
+Issues are tracked in https://issues.apache.org/jira/browse/TOMEE[JIRA] and discussed on the
+mailto:dev@tomee.apache.org[dev@tomee.apache.org] mailing list. Pull requests are welcome at
+https://github.com/apache/tomee-patch-plugin.
+
+== License
+
+Licensed under the link:LICENSE[Apache License, Version 2.0].
