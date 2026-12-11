@@ -152,3 +152,19 @@ Example configuration:
                </jars>
              </skips>
         </configuration>
+## Reproducible output
+
+If `project.build.outputTimestamp` is set (or the `outputTimestamp` parameter), all entries of the patched archives, the patched source jars and the created `*.tar.gz` files get that time and are sorted by name, so the patched output is reproducible.
+
+## Building
+
+The build needs JDK 17 or newer and Maven 3.9 or newer; the output targets Java 8.
+
+    mvn clean verify
+
+runs the unit tests, the integration tests of the plugin in `tomee-patch-plugin/src/it` and the Apache RAT license check, with the exclusions of `.rat-excludes`.  `mvn clean verify -Pjacoco` adds the coverage reports in `target/site/jacoco` (and `target/site/jacoco-it` for the plugin).
+
+The build itself is reproducible.  To check it, build the release artifacts twice and compare them:
+
+    mvn clean install -Papache-release -Dgpg.skip -DskipTests
+    mvn clean verify artifact:compare -Papache-release -Dgpg.skip -DskipTests

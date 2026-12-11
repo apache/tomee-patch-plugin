@@ -13,7 +13,44 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# See https://github.com/apache/infrastructure-asfyaml
+
 github:
+  description: "Apache TomEE Patch Plugin: completes the javax-to-jakarta bytecode transformation of the TomEE distributions"
+  homepage: https://tomee.apache.org/
+  labels:
+    - tomee
+    - jakarta-ee
+    - maven-plugin
+    - bytecode
+    - java
+
+  features:
+    wiki: false
+    issues: false
+    projects: false
+  enabled_merge_buttons:
+    squash: true
+    merge: true
+    rebase: true
+  del_branch_on_merge: true
+  dependabot_alerts: true
+  dependabot_updates: true
+
+  autolink_jira:
+    - TOMEE
+
+  custom_subjects:
+    new_pr: "[PR] {title} ({repository})"
+    close_pr: "Re: [PR] {title} ({repository})"
+    comment_pr: "Re: [PR] {title} ({repository})"
+    diffcomment: "Re: [PR] {title} ({repository})"
+    merge_pr: "Re: [PR] {title} ({repository})"
+    new_issue: "[I] {title} ({repository})"
+    comment_issue: "Re: [I] {title} ({repository})"
+    close_issue: "Re: [I] {title} ({repository})"
+    catchall: "[GH] {title} ({repository})"
+
   rulesets:
     - name: "Default Branch Protection"
       type: branch
@@ -27,3 +64,13 @@ github:
         - root
       restrict_deletion: true
       restrict_force_push: true
+
+notifications:
+  commits: commits@tomee.apache.org
+  issues: dev@tomee.apache.org
+  pullrequests_status: commits@tomee.apache.org
+  pullrequests_comment: commits@tomee.apache.org
+  # Send dependabot PRs to commits@ instead
+  pullrequests_bot_dependabot: commits@tomee.apache.org
+  jobs: commits@tomee.apache.org
+  jira_options: link worklog
