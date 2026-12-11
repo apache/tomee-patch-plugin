@@ -110,6 +110,24 @@
         </executions>
       </plugin>
       <plugin>
+        <!-- Reproducible builds: the source-release archive stores the file modes of the checkout,
+             which depend on the umask of the machine that builds it. Store fixed modes instead. -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-assembly-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>source-release-assembly</id>
+            <configuration>
+              <archiverConfig>
+                <!-- 0644 and 0755 -->
+                <fileMode>420</fileMode>
+                <directoryMode>493</directoryMode>
+              </archiverConfig>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-release-plugin</artifactId>
         <configuration>
